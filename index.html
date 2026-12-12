@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ID Digital — Carteira de Membro</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif']
+                    },
+                    colors: {
+                        brandBlue: '#1351B4',
+                        brandGreen: '#168821'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        * {
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+
+        .no-scrollbar {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+
+        /* CARTÃO */
+        #card-container {
+            position: relative;
+            overflow: hidden;
+            background: white;
+            isolation: isolate;
+        }
+
+        /* IMAGENS COM TRANSIÇÃO LATERAL */
+        .slide-item {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            transform: translateX(100%);
+            transition: transform 450ms cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+            will-change: transform;
+        }
+
+        .slide-item.active {
+            transform: translateX(0);
+            pointer-events: auto;
+            z-index: 2;
+        }
+
+        .slide-item.exit-left {
+            transform: translateX(-100%);
+            z-index: 1;
+        }
+
+        .slide-item.exit-right {
+            transform: translateX(100%);
+            z-index: 1;
+        }
+
+        .slide-item img {
+            width: 100%;
+            height: 100%;
+            display: block;
+            object-fit: contain;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        /* ZOOM */
+        .card-zoomed {
+            transform: scale(1.18);
+            transform-origin: center center;
+            z-index: 30;
+        }
+
+        /* REDUZIR MOVIMENTO SE SOLICITADO PELO SISTEMA */
+        @media (prefers-reduced-motion: reduce) {
+            .slide-item {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+
+<body class="bg-slate-100 text-slate-800 antialiased flex justify-center min-h-screen">
+
+<div id="app-shell" class="w-full max-w-md bg-white min-h-screen flex flex-col justify-between shadow-2xl relative overflow-hidden">
+
+    <!-- CABEÇALHO -->
+    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-sm px-5 pt-4 pb-3 flex items-center justify-between border-b border-slate-100">
+
+        <!-- LOGOTIPO EM IMAGEM -->
+        <div class="flex items-center select-none cursor-pointer" onclick="switchTab('carteira')">
+            <img
+                src="LOGO.webp"
+                alt="Logotipo ID Digital"
+                class="h-10 w-auto max-w-[180px] object-contain"
+            >
+        </div>
+
+        <button onclick="showToast('Visualização de credencial ativa')" aria-label="Fechar" class="p-2 -mr-2 text-brandBlue hover:bg-blue-50 rounded-full">
+            <i data-lucide="x" class="w-6 h-6"></i>
+        </button>
+    </header>
+
+    <!-- CONTEÚDO PRINCIPAL -->
+    <main class="flex-1 flex flex-col relative overflow-y-auto no-scrollbar pb-28">
+
+        <!-- ABA CARTEIRA -->
+        <section id="tab-carteira" class="flex-1 flex flex-col items-center px-4 pt-3 pb-4">
+
+            <div class="bg-[#FFDD00] text-[#1A5D1A] font-bold text-[11px] sm:text-xs tracking-wider uppercase px-4 py-1.5 rounded-sm shadow-sm mb-3 text-center">
+                DOCUMENTO DE INDENTIFICAÇÃO
+            </div>
+
+            <!-- ÁREA DO CARTÃO -->
+            <div id="card-viewport" class="w-full flex-1 flex items-center justify-center relative my-1 overflow-visible">
+
+                <div id="card-container" class="w-full max-w-[330px] aspect-[9/14.5] rounded-2xl shadow-lg border border-slate-200/80 transition-transform duration-300 ease-out select-none">
+
+                    <!-- IMAGEM 1: FRENTE -->
+                    <div id="slide-0" class="slide-item active">
+                        <img src="frente.jpg" alt="Frente da credencial">
+                    </div>
+
+                    <!-- IMAGEM 2: VERSO -->
+                    <div id="slide-1" class="slide-item">
+                        <img src="dois.png" alt="Verso da credencial">
+                    </div>
+
+                    <!-- IMAGEM 3: QR CODE -->
+                    <div id="slide-2" class="slide-item">
+                        <img src="tres.png" alt="Imagem de validação">
+                    </div>
+
+                    <!-- IMAGEM 4: EXTRA -->
+                    <div id="slide-3" class="slide-item">
+                        <img src="quatro.png" alt="Página adicional da credencial">
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- CONTROLES -->
+            <div class="w-full flex items-center justify-between px-2 pt-3 pb-1 z-30">
+
+                <!-- ZOOM -->
+                <button id="btn-zoom" onclick="toggleZoom()" aria-label="Alternar Zoom" class="w-14 h-14 rounded-2xl bg-white shadow-md border border-slate-100 flex items-center justify-center text-slate-600 hover:text-brandBlue active:scale-95 transition-all">
+                    <i id="zoom-icon" data-lucide="zoom-in" class="w-6 h-6"></i>
+                </button>
+
+                <!-- PAGINAÇÃO -->
+                <div class="flex items-center gap-3">
+
+                    <div id="carousel-dots" class="flex items-center gap-2.5">
+
+                        <button onclick="goToSlide(0)" aria-label="Página 1" class="dot-btn w-2.5 h-2.5 rounded-full bg-brandBlue"></button>
+
+                        <button onclick="goToSlide(1)" aria-label="Página 2" class="dot-btn w-2.5 h-2.5 rounded-full bg-slate-300"></button>
+
+                        <button onclick="goToSlide(2)" aria-label="Página 3" class="dot-btn w-2.5 h-2.5 rounded-full bg-slate-300"></button>
+
+                        <button onclick="goToSlide(3)" aria-label="Página 4" class="dot-btn w-2.5 h-2.5 rounded-full bg-slate-300"></button>
+
+                    </div>
+
+                    <button onclick="nextSlide()" aria-label="Próxima página" class="p-1.5 text-brandBlue hover:bg-blue-50 rounded-full">
+                        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                    </button>
+
+                </div>
+
+                <!-- MENU RÁPIDO -->
+                <div class="relative">
+
+                    <button id="btn-quick-menu" onclick="toggleQuickMenu()" aria-label="Mais opções" class="w-14 h-14 rounded-2xl bg-[#008C32] hover:bg-[#007529] shadow-md flex items-center justify-center text-white active:scale-95 transition-all">
+                        <i data-lucide="more-vertical" class="w-6 h-6"></i>
+                    </button>
+
+                    <div id="quick-menu-popover" class="hidden absolute bottom-16 right-0 w-52 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50">
+
+                        <button onclick="handleQuickAction('copiar')" class="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
+                            <i data-lucide="copy" class="w-4 h-4 text-brandBlue"></i>
+                            Copiar nº de matrícula
+                        </button>
+
+                        <button onclick="handleQuickAction('qrcode')" class="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
+                            <i data-lucide="qr-code" class="w-4 h-4 text-brandGreen"></i>
+                            Exibir QR Code em tela cheia
+                        </button>
+
+                        <button onclick="handleQuickAction('atualizar')" class="w-full px-4 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2.5">
+                            <i data-lucide="refresh-cw" class="w-4 h-4 text-amber-600"></i>
+                            Atualizar credencial
+                        </button>
+
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ABA INÍCIO -->
+        <section id="tab-inicio" class="hidden flex-1 px-5 pt-5 pb-6 space-y-5">
+
+            <div class="bg-gradient-to-r from-brandBlue to-blue-700 rounded-2xl p-5 text-white shadow-md">
+                <p class="text-xs text-blue-100 font-medium">Bem-vinda de volta,</p>
+                <h2 class="text-xl font-bold mt-0.5">Mariana Costa</h2>
+
+                <div class="mt-4 pt-3 border-t border-white/15 flex items-center justify-between text-xs">
+                    <span>Status da Conta: <strong>Ativa</strong></span>
+                    <span class="bg-white/20 px-2.5 py-1 rounded-full font-semibold">Plano Pleno</span>
+                </div>
+            </div>
+
+            <div>
+                <h3 class="text-sm font-bold text-slate-800 mb-3">Acesso Rápido</h3>
+
+                <div class="grid grid-cols-2 gap-3">
+
+                    <button onclick="switchTab('carteira')" class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-left">
+                        <div class="w-9 h-9 rounded-xl bg-brandBlue/10 text-brandBlue flex items-center justify-center mb-2.5">
+                            <i data-lucide="wallet" class="w-5 h-5"></i>
+                        </div>
+                        <p class="text-xs font-bold text-slate-800">Minha Credencial</p>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Abrir cartão digital</p>
+                    </button>
+
+                    <button onclick="openQrModal()" class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-left">
+                        <div class="w-9 h-9 rounded-xl bg-brandGreen/10 text-brandGreen flex items-center justify-center mb-2.5">
+                            <i data-lucide="qr-code" class="w-5 h-5"></i>
+                        </div>
+                        <p class="text-xs font-bold text-slate-800">Ler / Exibir QR</p>
+                        <p class="text-[11px] text-slate-500 mt-0.5">Validação instantânea</p>
+                    </button>
+
+                </div>
+            </div>
+
+            <div class="bg-amber-50 border border-amber-200/80 rounded-2xl p-4 flex items-start gap-3">
+                <i data-lucide="info" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
+                <div>
+                    <p class="text-xs font-bold text-amber-900">Renovação Automática Ativada</p>
+                    <p class="text-[11px] text-amber-800/80 mt-0.5 leading-relaxed">
+                        Sua credencial é válida até 12/2030 e funciona mesmo sem conexão com a internet.
+                    </p>
+                </div>
+            </div>
+        </section>
+                <!-- ABA DADOS -->
+        <section id="tab-dados" class="hidden flex-1 px-5 pt-5 pb-6 space-y-4">
+
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-extrabold text-slate-900">Dados Cadastrais</h2>
+
+                <button onclick="copyMemberId()" class="text-xs font-semibold text-brandBlue flex items-center gap-1 bg-blue-50 px-3 py-1.5 rounded-full">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    Copiar ID
+                </button>
+            </div>
+
+            <div class="bg-slate-50 rounded-2xl border border-slate-200/80 divide-y divide-slate-200/70">
+
+                <div class="p-3.5">
+                    <p class="text-[11px] text-slate-500">Nome Completo</p>
+                    <p class="text-sm font-bold text-slate-900 mt-0.5">Mariana Costa</p>
+                </div>
+
+                <div class="p-3.5">
+                    <p class="text-[11px] text-slate-500">Matrícula / Identificador</p>
+                    <p id="member-id-text" class="text-sm font-bold text-slate-900 mt-0.5 font-mono">2026-84920</p>
+                </div>
+
+                <div class="p-3.5 grid grid-cols-2 gap-4">
+                    <div>
+                        <p class="text-[11px] text-slate-500">Data de Cadastro</p>
+                        <p class="text-sm font-bold text-slate-900 mt-0.5">14/03/2026</p>
+                    </div>
+                    <div>
+                        <p class="text-[11px] text-slate-500">Validade</p>
+                        <p class="text-sm font-bold text-brandGreen mt-0.5">12/2030</p>
+                    </div>
+                </div>
+
+                <div class="p-3.5 grid grid-cols-2 gap-4">
+                    <div>
+                        <p class="text-[11px] text-slate-500">Categoria</p>
+                        <p class="text-sm font-bold text-slate-900 mt-0.5">Membro Pleno</p>
+                    </div>
+                    <div>
+                        <p class="text-[11px] text-slate-500">Nacionalidade</p>
+                        <p class="text-sm font-bold text-slate-900 mt-0.5">Brasileira (BRA)</p>
+                    </div>
+                </div>
+
+                <div class="p-3.5">
+                    <p class="text-[11px] text-slate-500">Instituição Emissora</p>
+                    <p class="text-sm font-bold text-slate-900 mt-0.5">Instituto Horizonte — Acesso Geral</p>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- ABA MENU -->
+        <section id="tab-menu" class="hidden flex-1 px-5 pt-5 pb-6 space-y-4">
+
+            <h2 class="text-lg font-extrabold text-slate-900">Configurações e Opções</h2>
+
+            <div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-sm">
+
+                <button onclick="showToast('Autenticação biométrica habilitada')" class="w-full p-4 flex items-center justify-between hover:bg-slate-50 text-left">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-blue-50 text-brandBlue flex items-center justify-center">
+                            <i data-lucide="fingerprint" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-slate-800">Segurança e Biometria</p>
+                            <p class="text-xs text-slate-500">Proteger abertura da carteira</p>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                </button>
+
+                <button onclick="showToast('Credencial sincronizada com sucesso')" class="w-full p-4 flex items-center justify-between hover:bg-slate-50 text-left">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-emerald-50 text-brandGreen flex items-center justify-center">
+                            <i data-lucide="cloud-check" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-slate-800">Backup Offline</p>
+                            <p class="text-xs text-slate-500">Última sincronização hoje</p>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                </button>
+
+                <button onclick="showToast('Versão 2.4.0 — Protótipo ID Digital')" class="w-full p-4 flex items-center justify-between hover:bg-slate-50 text-left">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center">
+                            <i data-lucide="help-circle" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-slate-800">Sobre o Aplicativo</p>
+                            <p class="text-xs text-slate-500">Termos de uso e ajuda</p>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                </button>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- NAVEGAÇÃO INFERIOR -->
+    <nav class="fixed bottom-0 w-full max-w-md bg-white border-t border-slate-200/90 px-2 pt-2 pb-3 flex items-end justify-around z-40 shadow-[0_-4px_15px_rgba(0,0,0,0.04)]">
+
+        <button onclick="switchTab('inicio')" id="nav-inicio" class="nav-btn flex flex-col items-center justify-center w-16 py-1 text-slate-400">
+            <i data-lucide="home" class="w-5 h-5 mb-1"></i>
+            <span class="text-[11px] font-medium">Início</span>
+        </button>
+
+        <button onclick="switchTab('dados')" id="nav-dados" class="nav-btn flex flex-col items-center justify-center w-16 py-1 text-slate-400">
+            <i data-lucide="clipboard-list" class="w-5 h-5 mb-1"></i>
+            <span class="text-[11px] font-medium">Dados</span>
+        </button>
+
+        <div class="flex flex-col items-center -mt-6">
+            <button onclick="openQrModal()" aria-label="Abrir QR Code" class="w-14 h-14 rounded-full bg-[#168821] text-white shadow-lg flex items-center justify-center border-4 border-white active:scale-95 transition-transform">
+                <i data-lucide="qr-code" class="w-6 h-6"></i>
+            </button>
+            <span class="text-[11px] font-medium text-slate-500 mt-1">QR Code</span>
+        </div>
+
+        <button onclick="switchTab('carteira')" id="nav-carteira" class="nav-btn flex flex-col items-center justify-center w-16 py-1 text-brandBlue">
+            <i data-lucide="wallet" class="w-5 h-5 mb-1"></i>
+            <span class="text-[11px] font-semibold">Carteira</span>
+        </button>
+
+        <button onclick="switchTab('menu')" id="nav-menu" class="nav-btn flex flex-col items-center justify-center w-16 py-1 text-slate-400">
+            <i data-lucide="menu" class="w-5 h-5 mb-1"></i>
+            <span class="text-[11px] font-medium">Menu</span>
+        </button>
+
+    </nav>
+
+    <!-- MODAL QR CODE -->
+    <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-5">
+
+        <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl text-center relative">
+
+            <button onclick="closeQrModal()" aria-label="Fechar QR Code" class="absolute top-4 right-4 p-2 rounded-full text-slate-400 hover:bg-slate-100">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+
+            <div class="inline-flex items-center gap-1.5 bg-emerald-50 text-brandGreen text-xs font-bold px-3 py-1 rounded-full mb-3">
+                <span class="w-2 h-2 rounded-full bg-brandGreen animate-pulse"></span>
+                Token Dinâmico Ativo
+            </div>
+
+            <h3 class="text-lg font-extrabold text-slate-900">QR Code de Validação</h3>
+            <p class="text-xs text-slate-500 mt-1">Aproxime do leitor para liberar o acesso</p>
+
+            <div class="my-5 p-5 bg-slate-50 rounded-2xl border border-slate-200 inline-block">
+                <svg class="w-48 h-48 text-slate-900" viewBox="0 0 100 100" fill="currentColor">
+                    <path d="M8 8h26v26H8V8zm5 5v16h16V13H13zm5 5h6v6h-6v-6z"/>
+                    <path d="M66 8h26v26H66V8zm5 5v16h16V13H71zm5 5h6v6h-6v-6z"/>
+                    <path d="M8 66h26v26H8V66zm5 5v16h16V71H13zm5 5h6v6h-6v-6z"/>
+                    <rect x="40" y="10" width="6" height="6"/>
+                    <rect x="52" y="10" width="8" height="14"/>
+                    <rect x="40" y="22" width="6" height="12"/>
+                    <rect x="10" y="40" width="14" height="6"/>
+                    <rect x="30" y="40" width="18" height="6"/>
+                    <rect x="54" y="40" width="6" height="18"/>
+                    <rect x="66" y="42" width="24" height="6"/>
+                    <rect x="40" y="54" width="8" height="14"/>
+                    <rect x="46" y="72" width="14" height="6"/>
+                    <rect x="66" y="66" width="10" height="10"/>
+                    <rect x="80" y="70" width="12" height="20"/>
+                    <rect x="42" y="84" width="20" height="6"/>
+                    <rect x="14" y="52" width="10" height="8"/>
+                    <rect x="70" y="54" width="12" height="6"/>
+                </svg>
+            </div>
+
+            <div class="bg-slate-100 rounded-xl p-3 mb-4">
+                <p class="text-[11px] text-slate-500">Titular: <strong class="text-slate-800">MARIANA COSTA</strong></p>
+                <p class="text-xs font-mono font-bold text-brandBlue mt-0.5">MATRÍCULA: 2026-84920</p>
+            </div>
+
+            <button onclick="closeQrModal()" class="w-full py-3 rounded-xl bg-brandBlue text-white font-bold text-sm hover:bg-blue-800">
+                Concluir
+            </button>
+
+        </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" class="pointer-events-none opacity-0 transition-all duration-300 fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900/90 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toast-message">Ação realizada</span>
+    </div>
+
+</div>
+<script>
+    // ESTADO
+    let currentSlide = 0;
+    const totalSlides = 4;
+    let isZoomed = false;
+    let quickMenuOpen = false;
+    let toastTimeout = null;
+
+    // ELEMENTOS
+    const cardContainer = document.getElementById('card-container');
+    const zoomIcon = document.getElementById('zoom-icon');
+    const quickMenuPopover = document.getElementById('quick-menu-popover');
+    const qrModal = document.getElementById('qr-modal');
+
+    // TROCA DE IMAGENS COM TRANSIÇÃO LATERAL
+    function goToSlide(index, forcedDirection = null) {
+
+        const nextSlideIndex = (index + totalSlides) % totalSlides;
+
+        if (nextSlideIndex === currentSlide) return;
+
+        const direction = forcedDirection ?? (nextSlideIndex > currentSlide ? 1 : -1);
+
+        const currentEl = document.getElementById(`slide-${currentSlide}`);
+        const nextEl = document.getElementById(`slide-${nextSlideIndex}`);
+
+        // A imagem atual sai para o lado
+        currentEl.classList.remove('active', 'exit-left', 'exit-right');
+
+        currentEl.classList.add(
+            direction > 0 ? 'exit-left' : 'exit-right'
+        );
+
+        // Próxima imagem começa fora da tela
+        nextEl.classList.remove('active', 'exit-left', 'exit-right');
+
+        nextEl.style.transition = 'none';
+
+        nextEl.style.transform = direction > 0
+            ? 'translateX(100%)'
+            : 'translateX(-100%)';
+
+        // Força a aplicação da posição inicial
+        nextEl.offsetHeight;
+
+        // Ativa a animação
+        nextEl.style.transition = '';
+        nextEl.classList.add('active');
+        nextEl.style.transform = '';
+
+        currentSlide = nextSlideIndex;
+
+        // Limpa a imagem anterior depois da animação
+        setTimeout(() => {
+            currentEl.classList.remove('exit-left', 'exit-right');
+        }, 470);
+
+        // ATUALIZA PAGINAÇÃO
+        const dots = document.querySelectorAll('.dot-btn');
+
+        dots.forEach((dot, idx) => {
+
+            if (idx === currentSlide) {
+
+                dot.classList.remove('bg-slate-300');
+                dot.classList.add('bg-brandBlue', 'scale-110');
+
+            } else {
+
+                dot.classList.add('bg-slate-300');
+                dot.classList.remove('bg-brandBlue', 'scale-110');
+
+            }
+
+        });
+
+    }
+
+    // PRÓXIMA IMAGEM
+    function nextSlide() {
+        goToSlide(currentSlide + 1, 1);
+    }
+
+    // IMAGEM ANTERIOR
+    function prevSlide() {
+        goToSlide(currentSlide - 1, -1);
+    }
+
+    // SWIPE
+    let touchStartX = 0;
+    let touchEndX = 0;
+
+    cardContainer.addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].screenX;
+    }, { passive: true });
+
+    cardContainer.addEventListener('touchend', (e) => {
+        touchEndX = e.changedTouches[0].screenX;
+        handleSwipe();
+    }, { passive: true });
+
+    function handleSwipe() {
+
+        const diff = touchStartX - touchEndX;
+
+        if (Math.abs(diff) > 45) {
+
+            if (diff > 0) {
+                nextSlide();
+            } else {
+                prevSlide();
+            }
+
+        }
+    }
+
+    // ZOOM
+    function toggleZoom() {
+
+        isZoomed = !isZoomed;
+
+        if (isZoomed) {
+
+            cardContainer.classList.add('card-zoomed');
+            zoomIcon.setAttribute('data-lucide', 'zoom-out');
+
+            showToast('Zoom ampliado (118%)');
+
+        } else {
+
+            cardContainer.classList.remove('card-zoomed');
+            zoomIcon.setAttribute('data-lucide', 'zoom-in');
+
+        }
+
+        lucide.createIcons();
+    }
+
+    // MENU RÁPIDO
+    function toggleQuickMenu() {
+
+        quickMenuOpen = !quickMenuOpen;
+
+        if (quickMenuOpen) {
+            quickMenuPopover.classList.remove('hidden');
+        } else {
+            quickMenuPopover.classList.add('hidden');
+        }
+    }
+
+    function handleQuickAction(action) {
+
+        toggleQuickMenu();
+
+        if (action === 'copiar') {
+            copyMemberId();
+
+        } else if (action === 'qrcode') {
+            openQrModal();
+
+        } else if (action === 'atualizar') {
+            showToast('Credencial sincronizada com sucesso!');
+        }
+    }
+
+    // NAVEGAÇÃO ENTRE ABAS
+    function switchTab(tabName) {
+
+        const tabs = ['inicio', 'dados', 'carteira', 'menu'];
+
+        tabs.forEach((tab) => {
+
+            const sectionEl = document.getElementById(`tab-${tab}`);
+            const navBtn = document.getElementById(`nav-${tab}`);
+
+            if (!sectionEl || !navBtn) return;
+
+            if (tab === tabName) {
+
+                sectionEl.classList.remove('hidden');
+                sectionEl.classList.add('flex', 'flex-col');
+
+                navBtn.classList.remove('text-slate-400');
+                navBtn.classList.add('text-brandBlue');
+
+            } else {
+
+                sectionEl.classList.add('hidden');
+                sectionEl.classList.remove('flex', 'flex-col');
+
+                navBtn.classList.add('text-slate-400');
+                navBtn.classList.remove('text-brandBlue');
+
+            }
+
+        });
+
+        if (quickMenuOpen) {
+            toggleQuickMenu();
+        }
+
+    }
+
+    // QR CODE
+    function openQrModal() {
+        qrModal.classList.remove('hidden');
+    }
+
+    function closeQrModal() {
+        qrModal.classList.add('hidden');
+    }
+
+    // COPIAR MATRÍCULA
+    function copyMemberId() {
+
+        const memberId = '2026-84920';
+
+        if (navigator.clipboard && window.isSecureContext) {
+
+            navigator.clipboard.writeText(memberId)
+                .then(() => showToast('Matrícula copiada!'))
+                .catch(() => fallbackCopy(memberId));
+
+        } else {
+
+            fallbackCopy(memberId);
+
+        }
+    }
+
+    function fallbackCopy(text) {
+
+        const tempInput = document.createElement('input');
+
+        tempInput.value = text;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+
+        showToast('Matrícula copiada!');
+
+    }
+
+    // NOTIFICAÇÕES
+    function showToast(message) {
+
+        const toastEl = document.getElementById('toast');
+        const toastMsg = document.getElementById('toast-message');
+
+        toastMsg.textContent = message;
+
+        toastEl.classList.remove('opacity-0');
+        toastEl.classList.add('opacity-100');
+
+        if (toastTimeout) clearTimeout(toastTimeout);
+
+        toastTimeout = setTimeout(() => {
+
+            toastEl.classList.remove('opacity-100');
+            toastEl.classList.add('opacity-0');
+
+        }, 2600);
+
+    }
+
+    // FECHAR MENU CLICANDO FORA
+    document.addEventListener('click', (e) => {
+
+        const btnMenu = document.getElementById('btn-quick-menu');
+
+        if (
+            quickMenuOpen &&
+            btnMenu &&
+            !btnMenu.contains(e.target) &&
+            !quickMenuPopover.contains(e.target)
+        ) {
+
+            toggleQuickMenu();
+
+        }
+
+    });
+
+    // FECHAR MODAL COM ESC
+    document.addEventListener('keydown', (e) => {
+
+        if (e.key === 'Escape') {
+            closeQrModal();
+        }
+
+    });
+
+    // INICIALIZAÇÃO
+    lucide.createIcons();
+
+</script>
+
+</body>
+</html>
